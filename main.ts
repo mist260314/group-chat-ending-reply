@@ -1,42 +1,50 @@
-// The One Reply That Ends Any Group-Chat Argument — make.fun entry program.
+// Group Chat Ending Reply — the last word, written to entry.txt.
 //
-// Writes the one-line entry to $MAKEFUN_OUTPUT_DIR/entry.txt, defaulting
-// to /output where the grader collects it. The program validates its own
-// output (single line, character and word caps from the brief) before
-// writing, and refuses to emit anything that would break the rules, so
-// repeated runs produce byte-identical output.
+// This entry is a chat reply, but the delivery format is the same
+// as every one-liner contest: validate, then write one line plus
+// a trailing newline into the output directory.
+import { mkdirSync as ensureDir, writeFileSync as writeFile } from "node:fs";
+import { resolve } from "node:path";
 
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// Double quotes here because the reply itself contains apostrophes
+// ("didn't", "who's") that would otherwise need escaping.
+const reply =
+  "Screenshots or it didn't happen — now who's bringing snacks to the fact-check?";
 
-const ENTRY = "Screenshots or it didn't happen \u2014 now who's bringing snacks to the fact-check?";
-const MAX_CHARS = 280;
-const MAX_WORDS = 120;
+const CHAR_LIMIT = 180;
+const WORD_LIMIT = 25;
 
-function normalize(text: string): string {
-  return text.replace(/\r\n?/g, '\n').replace(/[ \t]+$/g, '').trim();
-}
+const wordsIn = (s: string): number =>
+  s.trim().split(/\s+/).filter((piece) => piece.length > 0).length;
 
-function countWords(text: string): number {
-  return text.split(/\s+/).filter((w) => w.length > 0).length;
-}
-
-function validate(entry: string): void {
-  if (entry.length === 0) throw new Error('entry is empty');
-  if (entry.includes('\n')) throw new Error('entry must be one line');
-  if (entry.length > MAX_CHARS) {
-    throw new Error(`entry is ${entry.length} chars, over the ${MAX_CHARS} cap`);
+function checkReply(candidate: string): string[] {
+  const problems: string[] = [];
+  if (candidate.trim() === "") problems.push("reply is empty");
+  if (/[\n\r]/.test(candidate)) problems.push("reply spans multiple lines");
+  if (candidate.length > CHAR_LIMIT) {
+    problems.push(`reply is ${candidate.length} chars (max ${CHAR_LIMIT})`);
   }
-  const words = countWords(entry);
-  if (words > MAX_WORDS) {
-    throw new Error(`entry is ${words} words, over the ${MAX_WORDS} cap`);
+  if (wordsIn(candidate) > WORD_LIMIT) {
+    problems.push(`reply is ${wordsIn(candidate)} words (max ${WORD_LIMIT})`);
   }
+  return problems;
 }
 
-const entry = normalize(ENTRY);
-validate(entry);
+// Trim and squeeze whitespace before checking, then require the
+// reply to still end as a question — that is what ends the chat.
+const finalReply = reply.trim().replace(/\s+/g, " ");
+const problems = checkReply(finalReply);
+if (!finalReply.endsWith("?")) problems.push("reply must end with a question");
+if (problems.length > 0) {
+  throw new Error(`invalid entry: ${problems.join("; ")}`);
+}
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, 'entry.txt'), `${entry}\n`, 'utf8');
-console.log(`wrote entry.txt: ${entry.length}/${MAX_CHARS} chars, ${countWords(entry)}/${MAX_WORDS} words`);
+// MAKEFUN_OUTPUT_DIR is set by the runner; /output is the fallback
+// so a plain local run still lands somewhere predictable.
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+ensureDir(outDir, { recursive: true });
+
+const outFile = resolve(outDir, "entry.txt");
+writeFile(outFile, finalReply + "\n", "utf8");
+
+console.log(`done: ${finalReply.length} chars, ${wordsIn(finalReply)} words -> ${outFile}`);
